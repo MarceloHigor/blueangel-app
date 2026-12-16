@@ -1,11 +1,11 @@
-const CACHE_NAME = 'blueangel-shell-v1';
+const CACHE_NAME = 'blueangel-shell-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './app.css',
   './app.js',
   './manifest.webmanifest',
-  './icon.svg'
+  './icon.svg?v=2'
 ];
 
 self.addEventListener('install', (event) => {

@@ -1,5 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Peça de quebra-cabeça azul">
-  <rect width="512" height="512" rx="112" fill="#dbeafe"/>
-  <path fill="#2563eb" d="M178 92h58c-8-34 14-58 43-58s51 24 43 58h92v92c34-8 58 14 58 43s-24 51-58 43v150H322c8 34-14 58-43 58s-51-24-43-58h-58V270c-34 8-58-14-58-43s24-51 58-43V92z"/>
-  <path fill="#93c5fd" d="M178 92h58c-8-34 14-58 43-58 17 0 32 8 41 22-39 5-65 32-64 68h-78V92z" opacity=".65"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Peça de quebra-cabeça formada por peças coloridas">
+  <defs>
+    <clipPath id="puzzle-clip">
+      <path d="M150 104h64c-7-39 18-68 52-68s59 29 52 68h78v78c39-7 68 18 68 52s-29 59-68 52v122H318c7 39-18 68-52 68s-59-29-52-68h-64V286c-39 7-68-18-68-52s29-59 68-52V104z"/>
+    </clipPath>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".34"/>
+      <stop offset=".48" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#1e3a8a" stop-opacity=".12"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="#eff6ff"/>
+  <circle cx="104" cy="96" r="118" fill="#dbeafe"/>
+  <circle cx="430" cy="430" r="132" fill="#e0f2fe"/>
+
+  <g clip-path="url(#puzzle-clip)">
+    <!-- Peças coloridas que formam a peça maior -->
+    <path fill="#2563eb" d="M64 28h202v202H64z"/>
+    <path fill="#facc15" d="M266 28h202v202H266z"/>
+    <path fill="#22c55e" d="M64 230h202v246H64z"/>
+    <path fill="#ef4444" d="M266 230h202v246H266z"/>
+
+    <!-- Encaixes internos -->
+    <circle cx="266" cy="128" r="39" fill="#2563eb"/>
+    <circle cx="266" cy="352" r="39" fill="#ef4444"/>
+    <circle cx="164" cy="230" r="39" fill="#22c55e"/>
+    <circle cx="368" cy="230" r="39" fill="#facc15"/>
+
+    <!-- Detalhes menores para dar sensação de mosaico -->
+    <path fill="#38bdf8" opacity=".9" d="M64 28h101v101H64z"/>
+    <path fill="#fb923c" opacity=".92" d="M367 28h101v101H367z"/>
+    <path fill="#a78bfa" opacity=".9" d="M64 375h101v101H64z"/>
+    <path fill="#ec4899" opacity=".88" d="M367 375h101v101H367z"/>
+
+    <!-- Costuras brancas entre as peças -->
+    <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round">
+      <path d="M266 28v448"/>
+      <path d="M64 230h404"/>
+      <path d="M165 28v202M367 28v202M165 230v246M367 230v246"/>
+      <path d="M64 129h404M64 375h404"/>
+    </g>
+    <g fill="none" stroke="#ffffff" stroke-width="11">
+      <circle cx="266" cy="128" r="39"/>
+      <circle cx="266" cy="352" r="39"/>
+      <circle cx="164" cy="230" r="39"/>
+      <circle cx="368" cy="230" r="39"/>
+    </g>
+
+    <rect width="512" height="512" fill="url(#sheen)"/>
+  </g>
+
+  <path fill="none" stroke="#1d4ed8" stroke-width="10" stroke-linejoin="round" d="M150 104h64c-7-39 18-68 52-68s59 29 52 68h78v78c39-7 68 18 68 52s-29 59-68 52v122H318c7 39-18 68-52 68s-59-29-52-68h-64V286c-39 7-68-18-68-52s29-59 68-52V104z"/>
 </svg>
