@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Peça de quebra-cabeça azul">
+  <rect width="512" height="512" rx="112" fill="#dbeafe"/>
+  <path fill="#2563eb" d="M178 92h58c-8-34 14-58 43-58s51 24 43 58h92v92c34-8 58 14 58 43s-24 51-58 43v150H322c8 34-14 58-43 58s-51-24-43-58h-58V270c-34 8-58-14-58-43s24-51 58-43V92z"/>
+  <path fill="#93c5fd" d="M178 92h58c-8-34 14-58 43-58 17 0 32 8 41 22-39 5-65 32-64 68h-78V92z" opacity=".65"/>
+</svg>
