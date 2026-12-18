@@ -1,13 +1,15 @@
 # BlueAngel para GitHub Pages
 
-Aplicativo web instalável (PWA), em português brasileiro, para Marcelo e sua esposa registrarem informações em texto e compartilharem os mesmos dados.
+Aplicativo web instalável (PWA), em português brasileiro, para registrar informações em texto. Por padrão, os dados ficam **só neste telefone** e o aplicativo funciona sem conta, sem token e sem internet. A nuvem no GitHub é **opcional**: ao ativar, Marcelo e sua esposa compartilham os mesmos dados.
+
+> Quem já usava o BlueAngel com a nuvem configurada continua com a nuvem ativada depois da atualização — nada é desligado nem apagado. Instalação nova começa só neste telefone.
 
 ## Arquitetura
 
-São necessários **dois repositórios separados**:
+Para usar só neste telefone, basta o repositório público do aplicativo. Para compartilhar pela nuvem, são necessários **dois repositórios separados**:
 
 1. **`blueangel-app` — público**
-   - Contém somente `index.html`, `app.css`, `app.js`, `manifest.webmanifest`, `sw.js`, `icon.svg` e este README.
+   - Contém somente o programa: `index.html`, `app.css`, `app.js`, `prefs.js`, `manifest.webmanifest`, `sw.js`, ícones e este README.
    - É publicado pelo GitHub Pages.
    - Não contém dados da família nem token.
 
@@ -76,11 +78,11 @@ Cuidados:
 - O aplicativo guarda o token somente no armazenamento local do navegador/PWA daquele aparelho.
 - A exportação JSON do aplicativo não contém token.
 
-## 4. Configurar cada telefone
+## 4. Usar só neste telefone ou ativar a nuvem
 
-Abra o endereço do GitHub Pages no navegador do telefone e toque em **Configurar** ou **Mais → Sincronização e backup**.
+Sem configurar nada, o topo mostra **“Só neste telefone”** e todos os registros funcionam offline. Atenção: se desinstalar o aplicativo ou limpar os dados do site, os registros locais somem — exporte um backup de tempos em tempos (**Mais → Ajustes, sincronização e backup → Exportar registros**).
 
-Preencha:
+Para compartilhar pela nuvem, abra **Mais → Ajustes, sincronização e backup**, marque **“Salvar também na nuvem (GitHub)”** e preencha:
 
 - **Usuário do GitHub (owner):** usuário de Marcelo, dono do repositório privado.
 - **Repositório privado de dados:** `blueangel-dados`
@@ -89,7 +91,14 @@ Preencha:
 - **Nome de quem registra neste aparelho:** `Marcelo` em um telefone e o nome da esposa no outro.
 - **Token fino do GitHub:** o token gerado especificamente para aquele telefone.
 
-Toque em **Salvar e sincronizar**. Na primeira vez, o aplicativo cria `dados.json` no repositório privado se ele ainda não existir.
+Toque em **Salvar configuração**. Na primeira vez, o aplicativo cria `dados.json` no repositório privado se ele ainda não existir. Desmarcar a nuvem depois volta para o modo só neste telefone, **sem apagar** dados locais nem o que já está no GitHub. **Remover token deste aparelho** também volta para o modo local, sem apagar registros.
+
+## Tema e notificações
+
+Em **Mais → Ajustes, sincronização e backup**:
+
+- **Aparência:** tema **Automático** (acompanha o telefone), **Claro** ou **Escuro**, salvo neste aparelho.
+- **Notificações:** ative neste aparelho (o navegador pede permissão), desative ou envie uma notificação de teste. Os avisos são genéricos, sem nome, remédio ou detalhe na tela bloqueada: compromissos de hoje/amanhã, terapias do dia, documentos vencendo e remédios de horário ainda não marcados. Sem um servidor de avisos, não há garantia com o aplicativo totalmente fechado por muito tempo: os avisos são verificados ao abrir, ao voltar ao aplicativo e enquanto ele está ativo ou recente.
 
 ## 5. Instalar como aplicativo no telefone
 
@@ -111,7 +120,7 @@ Depois de instalar, abra pelo ícone e confira se a configuração continua pres
 
 ## 6. Como a sincronização funciona
 
-- Ao abrir, o aplicativo carrega `dados.json` do repositório privado.
+- Com a nuvem ativada, ao abrir o aplicativo carrega `dados.json` do repositório privado. Sem nuvem, tudo fica no armazenamento local do telefone.
 - Cada alteração salva uma nova versão do arquivo usando o SHA atual.
 - Cada salvamento vira um commit no histórico do repositório privado.
 - Se não houver internet, a alteração fica como rascunho pendente no aparelho e o aplicativo oferece **Tentar novamente**.
@@ -141,7 +150,7 @@ No próprio aplicativo, **Remover token deste aparelho** apaga a configuração 
 Há três camadas de proteção:
 
 1. **Histórico do GitHub:** cada alteração em `dados.json` fica registrada como commit no repositório privado.
-2. **Exportação manual:** em **Mais → Sincronização e backup → Exportar registros**, baixe um JSON sem token.
+2. **Exportação manual:** em **Mais → Ajustes, sincronização e backup → Exportar registros**, baixe um JSON sem token. **Importar backup** substitui os dados atuais pelos do arquivo, com confirmação.
 3. **Cópia fora do GitHub:** guarde periodicamente o JSON exportado em um local privado da família.
 
 Para recuperar uma versão antiga, use o histórico de commits do arquivo `dados.json` no repositório privado. Antes de restaurar manualmente, exporte a versão atual para não perder registros recentes.
@@ -160,9 +169,10 @@ Para recuperar uma versão antiga, use o histórico de commits do arquivo `dados
 
 - `index.html` — estrutura da página e política de segurança.
 - `app.css` — visual mobile-first em tons de azul.
-- `app.js` — telas, CRUD, relatórios, exportação e sincronização com a API do GitHub.
+- `app.js` — telas, CRUD, relatórios, backup e sincronização opcional com a API do GitHub.
+- `prefs.js` — tema automático/claro/escuro e notificações locais deste aparelho.
 - `manifest.webmanifest` — instalação como PWA.
-- `sw.js` — cache da interface para abertura rápida/offline.
+- `sw.js` — cache da interface para abertura rápida/offline e clique na notificação.
 - `icon.svg` — peça de quebra-cabeça azul.
 - `dados-iniciais.json` — referência da estrutura vazia; não publicar junto do aplicativo.
 - `README.md` — este passo a passo.

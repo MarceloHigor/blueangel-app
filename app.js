@@ -197,6 +197,25 @@ function isConflictStatus(status) {
   return status === 409 || status === 422;
 }
 
+/*
+ * Nuvem é opcional. Instalação nova (sem configuração) fica só neste
+ * telefone. Instalação antiga, já configurada com token e sem o campo
+ * cloudEnabled, continua com a nuvem ativada (compartilhada) — a
+ * atualização não desliga nem apaga nada.
+ */
+function cloudEnabledFor(config) {
+  return Boolean(config && config.owner && config.repo && config.token &&
+    config.cloudEnabled !== false);
+}
+
+function cloudEnabled() {
+  return cloudEnabledFor(state.config);
+}
+
+function checkNotifications() {
+  if (typeof window !== 'undefined' && window.AppPrefs) window.AppPrefs.checkNow();
+}
+
 function escapeHtml(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')
@@ -237,8 +256,8 @@ const state = {
   data: emptyData(),
   sha: null,
   config: null,
-  syncStatus: 'not-configured',
-  syncMessage: 'Configurar',
+  syncStatus: 'local',
+  syncMessage: 'Só neste telefone',
   pending: null,
   conflict: null,
   saving: false,
@@ -276,15 +295,17 @@ function loadLocalState() {
     state.data = normalizeData(state.pending.data);
     state.sha = state.pending.baseSha || state.sha;
   }
-  if (!state.config || !state.config.owner || !state.config.repo || !state.config.token) {
-    state.syncStatus = 'not-configured';
-    state.syncMessage = 'Configurar';
+  if (!cloudEnabled()) {
+    // Só neste telefone: os dados já foram carregados acima (cache/pendente).
+    if (state.pending) { state.pending = null; savePending(); saveCache(); }
+    state.syncStatus = 'local';
+    state.syncMessage = 'Só neste telefone';
   } else if (state.pending) {
     state.syncStatus = 'pending';
-    state.syncMessage = 'Pendente';
+    state.syncMessage = 'Nuvem pendente';
   } else {
     state.syncStatus = 'idle';
-    state.syncMessage = 'Sincronizar';
+    state.syncMessage = 'Nuvem ativa';
   }
 }
 
@@ -382,12 +403,12 @@ async function createInitialRemote() {
 
 async function loadRemote(options) {
   const opts = options || {};
-  if (!state.config || !state.config.token) {
-    setSync('not-configured', 'Configurar');
+  if (!cloudEnabled()) {
+    setSync('local', 'Só neste telefone');
     return false;
   }
   if (state.pending && !opts.force) {
-    setSync('pending', 'Pendente');
+    setSync('pending', 'Nuvem pendente');
     return false;
   }
   setSync('syncing', 'Sincronizando…');
@@ -405,8 +426,9 @@ async function loadRemote(options) {
     state.conflict = null;
     saveCache();
     savePending();
-    setSync('ok', 'Sincronizado');
+    setSync('ok', 'Nuvem sincronizada');
     render();
+    checkNotifications();
     return true;
   } catch (error) {
     setSync('error', 'Erro ao sincronizar');
@@ -417,10 +439,11 @@ async function loadRemote(options) {
 }
 
 async function saveRemote(explicitOverwrite) {
-  if (!state.config || !state.config.token) {
-    state.pending = { data: clone(state.data), baseSha: state.sha, savedAt: new Date().toISOString() };
+  if (!cloudEnabled()) {
+    state.pending = null;
     savePending();
-    setSync('not-configured', 'Configurar');
+    saveCache();
+    setSync('local', 'Só neste telefone');
     return false;
   }
   if (state.saving) {
@@ -448,8 +471,9 @@ async function saveRemote(explicitOverwrite) {
     state.conflict = null;
     savePending();
     saveCache();
-    setSync('ok', 'Sincronizado');
+    setSync('ok', 'Nuvem sincronizada');
     if (explicitOverwrite) showToast('Suas alterações foram salvas.');
+    checkNotifications();
     return true;
   } catch (error) {
     if (isConflictStatus(error.status)) {
@@ -465,11 +489,11 @@ async function saveRemote(explicitOverwrite) {
         renderBanner();
         showToast('Outra alteração foi salva antes. Nada foi sobrescrito.');
       } catch (_) {
-        setSync('pending', 'Pendente');
+        setSync('pending', 'Nuvem pendente');
         renderBanner(error);
       }
     } else {
-      setSync('pending', 'Pendente');
+      setSync('pending', 'Nuvem pendente');
       renderBanner(error);
       showToast(friendlyError(error));
     }
@@ -485,11 +509,14 @@ async function saveRemote(explicitOverwrite) {
 
 function markChanged() {
   state.data.updatedAt = new Date().toISOString();
-  state.pending = { data: clone(state.data), baseSha: state.sha, savedAt: new Date().toISOString() };
-  savePending();
   saveCache();
   render();
-  saveRemote(false);
+  checkNotifications();
+  if (cloudEnabled()) {
+    state.pending = { data: clone(state.data), baseSha: state.sha, savedAt: new Date().toISOString() };
+    savePending();
+    saveRemote(false);
+  }
 }
 
 async function resolveConflictUseServer() {
@@ -500,8 +527,9 @@ async function resolveConflictUseServer() {
   state.conflict = null;
   savePending();
   saveCache();
-  setSync('ok', 'Sincronizado');
+  setSync('ok', 'Nuvem sincronizada');
   render();
+  checkNotifications();
   showToast('Versão mais recente do GitHub carregada.');
 }
 
@@ -551,17 +579,6 @@ function renderBanner(error) {
       '<button class="btn small" type="button" data-action="conflict-server">Usar versão do GitHub</button>' +
       '<button class="btn small danger" type="button" data-action="conflict-local">Manter alterações deste aparelho</button>' +
       '</div>';
-    return;
-  }
-
-  if (!state.config || !state.config.token) {
-    banner.hidden = false;
-    banner.className = 'status-banner';
-    banner.innerHTML =
-      '<strong>Configure este aparelho para sincronizar.</strong><br>' +
-      'Use um token fino do GitHub limitado somente ao repositório privado de dados. ' +
-      'O token fica apenas neste aparelho.' +
-      '<div class="banner-actions"><button class="btn small" type="button" data-action="open-settings">Configurar agora</button></div>';
     return;
   }
 
@@ -669,6 +686,113 @@ function doseFor(medicationId, date) {
   return state.data.doses.find((dose) => dose.medicationId === medicationId && dose.date === date && dose.taken);
 }
 
+function parseScheduleTimes(schedule) {
+  const times = [];
+  const pattern = /(?:^|[^0-9])([01]?[0-9]|2[0-3])[:hH]([0-5][0-9])/g;
+  let match;
+  while ((match = pattern.exec(String(schedule || ''))) !== null) {
+    times.push(String(match[1]).padStart(2, '0') + ':' + match[2]);
+  }
+  return times;
+}
+
+function addDaysISO(iso, days) {
+  const date = new Date(iso + 'T00:00:00');
+  date.setDate(date.getDate() + days);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function daysBetweenISO(fromIso, toIso) {
+  return Math.round((new Date(toIso + 'T00:00:00') - new Date(fromIso + 'T00:00:00')) / 86400000);
+}
+
+/*
+ * Avisos do BlueAngel. O texto da notificação é genérico de propósito:
+ * nada de nome, remédio, profissional ou detalhe na tela bloqueada.
+ */
+function blueAngelAlerts(now) {
+  const reference = now || new Date();
+  const today = todayISO();
+  const tomorrow = addDaysISO(today, 1);
+  const alerts = [];
+  const activeStatus = (record) =>
+    !['Cancelado', 'Realizado', 'Resultado recebido'].includes(record.status || '');
+
+  const countOn = (date) =>
+    state.data.appointments.filter((r) => r.date === date && activeStatus(r)).length +
+    state.data.exams.filter((r) => r.date === date && activeStatus(r)).length;
+  const todayCount = countOn(today);
+  if (todayCount) {
+    alerts.push({
+      key: 'compromissos-hoje-' + today,
+      title: 'BlueAngel',
+      body: todayCount === 1
+        ? 'Você tem um compromisso hoje. Abra o BlueAngel para ver os detalhes.'
+        : 'Você tem ' + todayCount + ' compromissos hoje. Abra o BlueAngel para ver os detalhes.'
+    });
+  }
+  const tomorrowCount = countOn(tomorrow);
+  if (tomorrowCount) {
+    alerts.push({
+      key: 'compromissos-amanha-' + tomorrow,
+      title: 'BlueAngel',
+      body: tomorrowCount === 1
+        ? 'Você tem um compromisso amanhã. Abra o BlueAngel para ver os detalhes.'
+        : 'Você tem ' + tomorrowCount + ' compromissos amanhã. Abra o BlueAngel para ver os detalhes.'
+    });
+  }
+
+  const weekdayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  const therapiesToday = state.data.therapies.filter((r) => r.weekday === weekdayNames[reference.getDay()]).length;
+  if (therapiesToday) {
+    alerts.push({
+      key: 'terapias-hoje-' + today,
+      title: 'BlueAngel',
+      body: therapiesToday === 1
+        ? 'Há uma terapia na rotina de hoje. Abra o BlueAngel para ver os detalhes.'
+        : 'Há ' + therapiesToday + ' terapias na rotina de hoje. Abra o BlueAngel para ver os detalhes.'
+    });
+  }
+
+  const documentsDue = state.data.documents.filter((r) =>
+    r.expiresDate && daysBetweenISO(today, String(r.expiresDate).slice(0, 10)) <= 30);
+  if (documentsDue.length) {
+    const overdue = documentsDue.some((r) => daysBetweenISO(today, String(r.expiresDate).slice(0, 10)) < 0);
+    alerts.push({
+      key: 'documentos-' + documentsDue.map((r) => r.id + ':' + r.expiresDate).sort().join('|'),
+      title: 'BlueAngel',
+      body: overdue
+        ? 'Há documento vencido ou vencendo em breve. Abra o BlueAngel para ver os detalhes.'
+        : 'Há documento vencendo nos próximos 30 dias. Abra o BlueAngel para ver os detalhes.'
+    });
+  }
+
+  const nowMinutes = reference.getHours() * 60 + reference.getMinutes();
+  const dueMeds = [];
+  let pendingMeds = 0;
+  state.data.medications.forEach((med) => {
+    if (med.active === 'Não') return;
+    const dueTimes = parseScheduleTimes(med.schedule).filter((time) => {
+      const parts = time.split(':');
+      return Number(parts[0]) * 60 + Number(parts[1]) <= nowMinutes;
+    });
+    if (!dueTimes.length) return;
+    dueMeds.push(med.id + ':' + dueTimes.join(','));
+    if (!doseFor(med.id, today)) pendingMeds += 1;
+  });
+  if (pendingMeds) {
+    alerts.push({
+      key: 'remedios-' + today + '-' + dueMeds.sort().join('|'),
+      title: 'BlueAngel',
+      body: pendingMeds === 1
+        ? 'Há um remédio do horário ainda não marcado hoje. Abra o BlueAngel para conferir.'
+        : 'Há ' + pendingMeds + ' remédios de horários ainda não marcados hoje. Abra o BlueAngel para conferir.'
+    });
+  }
+  return alerts;
+}
+
 function renderHome() {
   const profileName = state.data.profile.name;
   const meds = state.data.medications.filter((med) => med.active !== 'Não');
@@ -680,7 +804,8 @@ function renderHome() {
 
   return '<section class="hero">' +
     '<h2>' + (profileName ? 'Olá! Registros de ' + escapeHtml(profileName) : 'Bem-vindo ao BlueAngel') + '</h2>' +
-    '<p>Medicamentos, terapias, consultas, comunicação e pendências em um só lugar, compartilhados entre vocês.</p>' +
+    '<p>Medicamentos, terapias, consultas, comunicação e pendências em um só lugar' +
+    (cloudEnabled() ? ', compartilhados entre vocês pela nuvem.' : ', salvos só neste telefone.') + '</p>' +
     '<div class="hero-actions">' +
     '<button class="btn light" type="button" data-action="open-module" data-module="communication">Registrar comunicação</button>' +
     '<button class="btn light" type="button" data-action="open-view" data-view="agenda">Ver agenda</button>' +
@@ -767,7 +892,7 @@ function renderMore() {
     ['leisure', 'Lazer', 'Atividades, passeios e reações.'],
     ['shopping', 'Pendências e compras', 'Itens para comprar ou providenciar.'],
     ['reports', 'Relatórios', 'Resumo por período e categoria.'],
-    ['settings', 'Sincronização e backup', 'GitHub, token deste aparelho e exportação JSON.']
+    ['settings', 'Ajustes, sincronização e backup', 'Onde os dados ficam, nuvem opcional, tema, notificações e backup.']
   ];
   return '<div class="page-title"><h2>Mais</h2><p>Todos os registros e ajustes do BlueAngel.</p></div>' +
     '<div class="menu-grid">' + items.map(([key, title, description]) =>
@@ -810,31 +935,53 @@ function renderProfile() {
 
 function renderSettings() {
   const cfg = state.config || {};
-  return '<div class="page-title"><h2>Sincronização e backup</h2>' +
-    '<p>Configuração deste aparelho. O token nunca é incluído no aplicativo, nos registros ou na exportação.</p></div>' +
-    '<section class="card"><div class="notice warning"><strong>Use um token fino e limitado.</strong><br>' +
-    'Ele deve acessar somente o repositório privado de dados, com a permissão <strong>Contents: Read and write</strong>. ' +
-    'Não use sua senha do GitHub e não compartilhe o token por mensagem.</div>' +
+  const cloudChecked = cfg.cloudEnabled === true ||
+    (cfg.cloudEnabled === undefined && Boolean(cfg.token));
+  const prefsHtml = (typeof window !== 'undefined' && window.AppPrefs)
+    ? window.AppPrefs.settingsHtml() : '';
+  return '<div class="page-title"><h2>Ajustes, sincronização e backup</h2>' +
+    '<p>Por padrão, os dados ficam só neste telefone e o aplicativo funciona sem conta, sem token e sem internet. A nuvem no GitHub é opcional.</p></div>' +
+
+    '<section class="card"><h3>Onde os dados estão</h3>' +
+    '<p class="notice">' + (cloudEnabled()
+      ? 'Nuvem ativada: os dados ficam neste telefone e também são salvos no repositório privado do GitHub, compartilhados com quem tiver acesso configurado.'
+      : 'Dados salvos só neste telefone. Nada sai do aparelho. Se desinstalar o aplicativo ou limpar os dados do site, os registros locais somem — exporte um backup de tempos em tempos.') + '</p>' +
     '<form id="settingsForm" class="form-grid settings-form">' +
-    fieldHtml('owner', 'Usuário do GitHub (owner)', 'text', true, null, cfg.owner || '', 'Nome de usuário dono do repositório privado de dados.') +
-    fieldHtml('repo', 'Repositório privado de dados', 'text', true, null, cfg.repo || 'blueangel-dados') +
-    fieldHtml('branch', 'Branch', 'text', true, null, cfg.branch || 'main') +
-    fieldHtml('path', 'Arquivo de dados', 'text', true, null, cfg.path || 'dados.json') +
+    '<div class="field"><label><input type="checkbox" name="cloudEnabled" value="1"' +
+    (cloudChecked ? ' checked' : '') + '> Salvar também na nuvem (GitHub)</label>' +
+    '<div class="hint">Desligado por padrão em instalação nova. Ao desativar, volta a salvar só neste telefone, sem apagar dados locais nem o que já está no GitHub.</div></div>' +
     fieldHtml('recorderName', 'Nome de quem registra neste aparelho', 'text', false, null, cfg.recorderName || '', 'Exemplo: Marcelo ou o nome da esposa. Aparece nos registros atualizados.') +
-    fieldHtml('token', 'Token fino do GitHub', 'password', true, null, cfg.token || '', 'Fica somente no armazenamento local deste aparelho.') +
+    fieldHtml('owner', 'Usuário do GitHub (owner)', 'text', false, null, cfg.owner || '', 'Só para a nuvem: nome de usuário dono do repositório privado de dados.') +
+    fieldHtml('repo', 'Repositório privado de dados', 'text', false, null, cfg.repo || 'blueangel-dados') +
+    fieldHtml('branch', 'Branch', 'text', false, null, cfg.branch || 'main') +
+    fieldHtml('path', 'Arquivo de dados', 'text', false, null, cfg.path || 'dados.json') +
+    '<div class="field"><label for="field-token">Token fino do GitHub</label>' +
+    '<input id="field-token" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="' +
+    (cfg.token ? 'Token já configurado — deixe vazio para manter' : 'Cole o token fino aqui (só para a nuvem)') + '">' +
+    '<div class="hint">Token fino com acesso somente ao repositório privado de dados e permissão Contents: Read and write. ' +
+    'Ele fica somente neste aparelho, nunca entra nos registros nem na exportação. Não use sua senha do GitHub e não compartilhe o token por mensagem.</div></div>' +
     '<div class="form-actions">' +
-    '<button class="btn" type="submit">Salvar e sincronizar</button>' +
-    '<button class="btn secondary" type="button" data-action="sync-now">Sincronizar agora</button>' +
+    '<button class="btn" type="submit">Salvar configuração</button>' +
+    (cloudEnabled() ? '<button class="btn secondary" type="button" data-action="sync-now">Sincronizar agora</button>' : '') +
     '</div></form></section>' +
 
-    '<section class="card"><h3>Backup em JSON</h3>' +
-    '<p class="muted">Baixa uma cópia dos registros atuais. A exportação não contém token nem configuração do aparelho.</p>' +
-    '<div class="form-actions"><button class="btn secondary" type="button" data-action="export-json">Exportar registros</button></div></section>' +
+    prefsHtml +
 
-    '<section class="card"><h3>Remover acesso deste aparelho</h3>' +
-    '<p class="muted">Apaga o token e a configuração guardados neste navegador. Os registros no GitHub não são apagados. ' +
-    'Se o aparelho foi perdido, revogue também o token nas configurações do GitHub.</p>' +
-    '<div class="form-actions"><button class="btn danger" type="button" data-action="disconnect">Remover token deste aparelho</button></div></section>';
+    '<section class="card"><h3>Backup em JSON</h3>' +
+    '<p class="muted">Baixa uma cópia dos registros atuais, sem token. Importar um backup substitui os dados atuais pelos do arquivo, com confirmação.</p>' +
+    '<div class="form-actions">' +
+    '<button class="btn secondary" type="button" data-action="export-json">Exportar registros</button>' +
+    '<button class="btn ghost" type="button" data-action="import-json">Importar backup</button>' +
+    '<input id="importFile" type="file" accept="application/json,.json" hidden>' +
+    '</div></section>' +
+
+    (cfg.token
+      ? '<section class="card"><h3>Remover acesso deste aparelho</h3>' +
+        '<p class="muted">Apaga o token guardado neste aparelho e volta para o modo só neste telefone. ' +
+        'Os registros locais e os do GitHub não são apagados. ' +
+        'Se o aparelho foi perdido, revogue também o token nas configurações do GitHub.</p>' +
+        '<div class="form-actions"><button class="btn danger" type="button" data-action="disconnect">Remover token deste aparelho</button></div></section>'
+      : '');
 }
 
 function reportRecords() {
@@ -920,7 +1067,11 @@ function openModal(title, description, bodyHtml) {
     '<button class="close-button" type="button" data-action="close-modal" aria-label="Fechar">×</button></div>' +
     bodyHtml + '</section></div>';
   const first = document.querySelector('.modal input, .modal select, .modal textarea, .modal button:not(.close-button)');
-  if (first) first.focus();
+  // No celular, focar automaticamente abre o teclado e desloca a folha do
+  // formulário; o toque seguinte pode cair no fundo e fechar a tela
+  // (mesmo problema corrigido no AutoCare em 2026-12-17).
+  // Só foca sozinho onde há mouse/teclado físico.
+  if (first && window.matchMedia && window.matchMedia('(pointer: fine)').matches) first.focus();
 }
 
 function closeModal() {
@@ -953,7 +1104,9 @@ function openRecordForm(collection, record) {
 function confirmDelete(collection, record) {
   openModal(
     'Excluir registro?',
-    'Esta ação remove o registro da versão atual. O histórico anterior continua no GitHub.',
+    cloudEnabled()
+      ? 'Esta ação remove o registro da versão atual. O histórico anterior continua no GitHub.'
+      : 'Esta ação remove o registro deste telefone.',
     '<p><strong>' + escapeHtml(recordTitle(collection, record)) + '</strong></p>' +
     '<div class="form-actions">' +
     '<button class="btn danger" type="button" data-action="confirm-delete" data-module="' + collection + '" data-id="' + escapeHtml(record.id) + '">Excluir</button>' +
@@ -1026,6 +1179,30 @@ function exportJson() {
   showToast('Backup JSON exportado, sem token.');
 }
 
+function handleImportFile(file) {
+  if (!file) return;
+  file.text().then((text) => {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+        !COLLECTIONS.some((key) => Array.isArray(parsed[key])) && !parsed.profile) {
+      throw new Error('formato inválido');
+    }
+    const imported = normalizeData(parsed);
+    const total = COLLECTIONS.reduce((sum, key) => sum + imported[key].length, 0);
+    openModal('Importar backup?',
+      'Os dados atuais serão substituídos pelos do arquivo (' + total + ' registro(s)). ' +
+      (cloudEnabled() ? 'Depois da importação, a nova versão também é enviada para a nuvem.' : 'Eles ficam só neste telefone.'),
+      '<div class="form-actions"><button class="btn" type="button" id="confirmImport">Importar e substituir</button>' +
+      '<button class="btn ghost" type="button" data-action="close-modal">Cancelar</button></div>');
+    el('confirmImport').addEventListener('click', () => {
+      state.data = imported;
+      closeModal();
+      markChanged();
+      showToast('Backup importado.');
+    });
+  }).catch(() => showToast('Não consegui ler esse arquivo. Confira se é um backup JSON do BlueAngel.'));
+}
+
 function navigate(view, module) {
   state.view = view;
   state.module = module || null;
@@ -1034,6 +1211,7 @@ function navigate(view, module) {
 }
 
 function handleAction(action, target) {
+  if (typeof window !== 'undefined' && window.AppPrefs && window.AppPrefs.handleAction(action, target)) return;
   if (action === 'open-view') navigate(target.dataset.view);
   else if (action === 'open-module') navigate('module', target.dataset.module);
   else if (action === 'open-more') {
@@ -1068,20 +1246,25 @@ function handleAction(action, target) {
   } else if (action === 'conflict-server') resolveConflictUseServer();
   else if (action === 'conflict-local') resolveConflictKeepLocal();
   else if (action === 'export-json') exportJson();
+  else if (action === 'import-json') { const input = el('importFile'); if (input) input.click(); }
   else if (action === 'clear-report') {
     state.report = { start: '', end: '', category: 'all' };
     render();
   } else if (action === 'disconnect') {
-    openModal('Remover token deste aparelho?', 'Os registros no GitHub não serão apagados.',
+    openModal('Remover token deste aparelho?',
+      'O aplicativo volta para o modo só neste telefone. Os registros locais e os do GitHub não serão apagados.',
       '<div class="form-actions"><button class="btn danger" type="button" data-action="confirm-disconnect">Remover token</button>' +
       '<button class="btn ghost" type="button" data-action="close-modal">Cancelar</button></div>');
   } else if (action === 'confirm-disconnect') {
-    state.config = null;
-    storageSet(CONFIG_KEY, null);
+    state.config = Object.assign({}, state.config, { token: '', cloudEnabled: false });
+    storageSet(CONFIG_KEY, state.config);
+    state.pending = null;
+    savePending();
+    saveCache();
     closeModal();
-    setSync('not-configured', 'Configurar');
+    setSync('local', 'Só neste telefone');
     render();
-    showToast('Token removido deste aparelho.');
+    showToast('Token removido. Agora os dados ficam só neste telefone; nada foi apagado.');
   }
 }
 
@@ -1109,27 +1292,42 @@ async function handleSubmit(event) {
     showToast('Perfil salvo.');
   } else if (form.id === 'settingsForm') {
     const values = formValues(form);
+    const previous = state.config || {};
+    const enableCloud = Boolean(form.querySelector('input[name="cloudEnabled"]') &&
+      form.querySelector('input[name="cloudEnabled"]').checked);
     state.config = {
-      owner: values.owner,
-      repo: values.repo || 'blueangel-dados',
+      owner: values.owner || previous.owner || '',
+      repo: values.repo || previous.repo || 'blueangel-dados',
       branch: values.branch || 'main',
       path: values.path || 'dados.json',
       recorderName: values.recorderName || '',
-      token: values.token
+      token: values.token || previous.token || '',
+      cloudEnabled: enableCloud
     };
     storageSet(CONFIG_KEY, state.config);
-    showToast('Configuração salva neste aparelho.');
-    if (state.pending) await saveRemote(false);
-    else await loadRemote();
-    render();
-  } else if (form.id === 'reportForm') {
-    const values = formValues(form);
-    state.report = {
-      start: values.start || '',
-      end: values.end || '',
-      category: values.category || 'all'
-    };
-    render();
+    if (!enableCloud) {
+      state.pending = null;
+      savePending();
+      saveCache();
+      setSync('local', 'Só neste telefone');
+      render();
+      showToast('Dados salvos só neste telefone.');
+    } else if (!state.config.owner || !state.config.repo || !state.config.token) {
+      showToast('Para ativar a nuvem, preencha usuário, repositório e token.');
+      render();
+    } else {
+      showToast('Nuvem ativada. Sincronizando com o GitHub…');
+      const localEmpty = COLLECTIONS.every((key) => !state.data[key].length) &&
+        !Object.values(state.data.profile).some(Boolean);
+      if (localEmpty && !state.sha) {
+        await loadRemote({ force: true });
+      } else {
+        state.pending = { data: clone(state.data), baseSha: state.sha, savedAt: new Date().toISOString() };
+        savePending();
+        await saveRemote(false);
+      }
+      render();
+    }
   }
 }
 
@@ -1146,36 +1344,60 @@ function init() {
   });
 
   el('syncButton').addEventListener('click', () => {
-    if (!state.config || !state.config.token) navigate('settings');
+    if (!cloudEnabled()) navigate('settings');
     else if (state.pending) saveRemote(false);
     else loadRemote();
   });
 
+  // O fundo do formulário só fecha quando o toque começa e termina nele.
+  // Se o toque começou num campo e o teclado deslocou a tela, o clique final
+  // pode cair no fundo — isso não pode fechar o formulário.
+  let pointerDownOnBackdrop = false;
+  document.addEventListener('pointerdown', (event) => {
+    pointerDownOnBackdrop = !!(event.target.classList &&
+      event.target.classList.contains('modal-backdrop'));
+  });
   document.addEventListener('click', (event) => {
     const target = event.target.closest('[data-action]');
     if (!target) return;
     const action = target.dataset.action;
     if (action === 'close-modal-backdrop') {
-      if (event.target === target) closeModal();
+      if (event.target === target && pointerDownOnBackdrop) closeModal();
       return;
     }
     handleAction(action, target);
   });
 
   document.addEventListener('submit', handleSubmit);
+  document.addEventListener('change', (event) => {
+    if (event.target && event.target.id === 'importFile') {
+      handleImportFile(event.target.files && event.target.files[0]);
+      event.target.value = '';
+    }
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeModal();
   });
   window.addEventListener('online', () => {
-    if (state.pending && state.config && state.config.token) saveRemote(false);
+    if (cloudEnabled() && state.pending) saveRemote(false);
+    checkNotifications();
   });
 
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  if (state.config && state.config.token && !state.pending) {
-    loadRemote({ silent: true });
+  if (window.AppPrefs) {
+    window.AppPrefs.init({
+      getAlerts: () => blueAngelAlerts(),
+      onChange: () => render(),
+      toast: showToast
+    });
+  }
+
+  if (cloudEnabled()) {
+    if (state.pending) saveRemote(false);
+    else loadRemote({ silent: true });
   }
 }
 
@@ -1191,6 +1413,10 @@ if (typeof module !== 'undefined' && module.exports) {
     encodeBase64Utf8,
     decodeBase64Utf8,
     isConflictStatus,
-    escapeHtml
+    escapeHtml,
+    cloudEnabledFor,
+    parseScheduleTimes,
+    blueAngelAlerts,
+    state
   };
 }

@@ -1,9 +1,10 @@
-const CACHE_NAME = 'blueangel-shell-v8';
+const CACHE_NAME = 'blueangel-shell-v10';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css',
-  './app.js',
+  './prefs.js?v=10',
+  './app.css?v=10',
+  './app.js?v=10',
   './manifest.webmanifest?v=8',
   './icon-maskable.svg?v=8',
   './icon.svg?v=8'
@@ -37,5 +38,17 @@ self.addEventListener('fetch', (event) => {
         const cached = await caches.match(event.request);
         return cached || caches.match('./index.html');
       })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      return self.clients.openWindow('./');
+    })
   );
 });
